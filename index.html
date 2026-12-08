@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>케론볼 3D 뷰어</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* Layout: one-column phone viewer (stage over spec sheet), two columns from 760px. Dark-first. */
+  :root{
+    --bg:#0b0d0f; --bg2:#121518; --card:#15181b; --card2:#191d20;
+    --line:rgba(255,255,255,.10); --line2:rgba(255,255,255,.055);
+    --txt:#eef1f2; --dim:#8b9297; --dim2:#5d646a;
+    --red:#e0503f; --redsoft:rgba(224,80,63,.15);
+    --glow:rgba(150,172,196,.11); --shade:rgba(0,0,0,.42);
+    --gray:#a9adad; --on-red:#ffffff; --on-gray:#15181b;
+    --glass:rgba(10,12,14,.45); --glass2:rgba(8,10,12,.5); --glass3:rgba(12,14,16,.55);
+    --sw-gray:#989c9d; --sw-white:#eff0eb; --sw-red:#d3463b;
+    color-scheme:dark;
+  }
+  @media (prefers-color-scheme:light){
+    :root:not([data-theme="dark"]){
+      --bg:#f2f1ed; --bg2:#e9e8e3; --card:#fffdf9; --card2:#f7f5f0;
+      --line:rgba(20,22,24,.13); --line2:rgba(20,22,24,.07);
+      --txt:#141618; --dim:#6b7175; --dim2:#9aa0a4;
+      --red:#c94130; --redsoft:rgba(201,65,48,.12);
+      --glow:rgba(70,90,110,.13); --shade:rgba(60,60,55,.14);
+      --glass:rgba(255,253,249,.7); --glass2:rgba(255,253,249,.72); --glass3:rgba(255,253,249,.72);
+      color-scheme:light;
+    }
+  }
+  :root[data-theme="light"]{
+    --bg:#f2f1ed; --bg2:#e9e8e3; --card:#fffdf9; --card2:#f7f5f0;
+    --line:rgba(20,22,24,.13); --line2:rgba(20,22,24,.07);
+    --txt:#141618; --dim:#6b7175; --dim2:#9aa0a4;
+    --red:#c94130; --redsoft:rgba(201,65,48,.12);
+    --glow:rgba(70,90,110,.13); --shade:rgba(60,60,55,.14);
+    --glass:rgba(255,253,249,.7); --glass2:rgba(255,253,249,.72); --glass3:rgba(255,253,249,.72);
+    color-scheme:light;
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html,body{margin:0;height:100%}
+  body{
+    background:
+      radial-gradient(90% 55% at 50% 0%, var(--glow), transparent 70%),
+      var(--bg);
+    color:var(--txt);
+    font-family:"Pretendard",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+    overflow:hidden;
+  }
+  button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+  .mono{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+  .app{
+    height:100%;
+    display:flex;flex-direction:column;gap:9px;
+    max-width:560px;margin:0 auto;
+    padding-block:10px 12px;
+    padding-left:max(16px, env(safe-area-inset-left, 0px));
+    padding-right:max(16px, env(safe-area-inset-right, 0px));
+    overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  }
+
+  /* ---------- header ---------- */
+  .hd{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+  .ship{
+    width:34px;height:34px;border-radius:11px;flex:0 0 auto;
+    display:grid;place-items:center;font-size:18px;line-height:1;
+    background:linear-gradient(160deg,var(--card2),var(--card));
+    border:1px solid var(--line);
+  }
+  .hd-t{min-width:0;flex:1}
+  .hd h1{margin:0;font-size:16px;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+  .hd h1 em{font-style:normal;font-weight:500;color:var(--dim)}
+  .hd p{margin:3px 0 0;font-size:9px;letter-spacing:.14em;color:var(--dim2)}
+  .badge{
+    flex:0 0 auto;font-size:10px;letter-spacing:.06em;color:var(--dim);
+    border:1px solid var(--line);border-radius:999px;padding:5px 9px;
+    background:var(--card);
+  }
+
+  /* ---------- pickers ---------- */
+  .pickers{flex:0 0 auto;display:flex;flex-direction:column;gap:7px}
+  .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:3px;border:1px solid var(--line);border-radius:13px;background:var(--card2)}
+  .seg-b{
+    appearance:none;border:0;background:transparent;color:var(--dim);
+    font-family:inherit;font-size:11.5px;font-weight:600;letter-spacing:-.02em;white-space:nowrap;
+    padding:8px 2px;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:4px;
+    cursor:pointer;transition:background .16s,color .16s;min-width:0;
+  }
+  .seg-b b{font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:700;opacity:.65}
+  .seg-b[aria-selected="true"]{background:var(--card);color:var(--txt);box-shadow:inset 0 0 0 1px var(--line)}
+  .seg-b[aria-selected="true"] b{opacity:1;color:var(--red)}
+  .chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;-ms-overflow-style:none;min-width:0}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{
+    appearance:none;font-family:inherit;flex:1 0 auto;white-space:nowrap;
+    border:1px solid var(--line);background:transparent;color:var(--dim);
+    font-size:11.5px;font-weight:600;letter-spacing:-.01em;padding:7px 12px;border-radius:999px;cursor:pointer;
+    transition:background .16s,color .16s,border-color .16s;
+  }
+  .chip[aria-selected="true"]{background:var(--txt);border-color:var(--txt);color:var(--bg)}
+
+  /* ---------- main ---------- */
+  .main{flex:1 1 auto;display:flex;flex-direction:column;gap:9px;min-height:0}
+  .stage{
+    position:relative;flex:1 1 auto;min-height:300px;border-radius:18px;overflow:hidden;
+    border:1px solid var(--line);
+    background:
+      radial-gradient(105% 78% at 50% 40%, var(--glow), transparent 72%),
+      radial-gradient(70% 40% at 50% 96%, var(--shade), transparent 72%),
+      var(--bg2);
+    touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+  }
+  #cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .ring{position:absolute;left:50%;top:53%;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;max-width:100%}
+  .ring.a{width:63%;aspect-ratio:1;border:1px solid var(--line2)}
+  .ring.b{width:86%;aspect-ratio:1;border:1px dashed var(--line2);opacity:.85}
+  .ring.c{width:34%;aspect-ratio:1;border:1px solid var(--line2);opacity:.7}
+  .stage-tag{
+    position:absolute;left:12px;top:11px;display:flex;align-items:center;gap:6px;
+    font-size:9.5px;letter-spacing:.1em;color:var(--dim2);pointer-events:none;
+  }
+  .stage-tag i{width:5px;height:5px;border-radius:50%;background:var(--red);display:block;box-shadow:0 0 0 3px var(--redsoft)}
+  .stage-note{
+    position:absolute;right:12px;top:11px;font-size:9px;letter-spacing:.1em;
+    color:var(--dim);pointer-events:none;background:var(--glass);
+    padding:3px 7px;border-radius:6px;border:1px solid var(--line);
+  }
+  .stage-hint{
+    position:absolute;left:50%;transform:translateX(-50%);bottom:62px;text-align:center;
+    font-size:9.5px;letter-spacing:.04em;color:var(--dim);pointer-events:none;
+    transition:opacity .5s;white-space:nowrap;max-width:calc(100% - 28px);
+    overflow:hidden;text-overflow:ellipsis;
+    background:var(--glass2);padding:3px 9px;border-radius:999px;
+  }
+  .stage-hint.off{opacity:0}
+  .tools{
+    position:absolute;left:50%;bottom:12px;transform:translateX(-50%);
+    display:flex;gap:3px;padding:4px;border-radius:999px;
+    background:var(--glass3);border:1px solid var(--line);
+    -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+    max-width:calc(100% - 20px);
+  }
+  .tool{
+    appearance:none;border:0;background:transparent;color:var(--dim);
+    font-family:inherit;font-size:11px;font-weight:600;letter-spacing:-.01em;
+    padding:7px 11px;border-radius:999px;white-space:nowrap;cursor:pointer;
+    display:flex;align-items:center;gap:4px;transition:background .16s,color .16s;
+  }
+  .tool span{font-family:"JetBrains Mono",monospace;opacity:.7;font-size:10px}
+  .tool[aria-pressed="true"]{background:var(--red);color:var(--on-red)}
+  .tool[aria-pressed="true"] span{opacity:.85}
+  .load{
+    position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;
+    background:color-mix(in srgb,var(--bg2) 72%,transparent);
+    -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+    font-size:9.5px;letter-spacing:.16em;color:var(--dim);
+  }
+  .spin{width:17px;height:17px;border-radius:50%;border:1.5px solid var(--line);border-top-color:var(--red);animation:sp .8s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){ .spin{animation-duration:2.4s} }
+
+  /* ---------- spec sheet ---------- */
+  .sheet{
+    flex:0 0 auto;border:1px solid var(--line);border-radius:16px;background:var(--card);
+    padding:11px 13px 12px;min-width:0;
+  }
+  .sheet-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:7px}
+  .sheet-h b{font-size:9.5px;letter-spacing:.16em;color:var(--dim2);font-weight:500}
+  .sheet-h em{font-style:normal;font-size:9.5px;letter-spacing:.08em;color:var(--dim2)}
+  .rows{display:grid;grid-template-columns:auto 1fr;gap:0;margin:0}
+  .rows dt,.rows dd{margin:0;padding:5px 0;border-top:1px solid var(--line2);font-size:12px;line-height:1.25}
+  .rows dt{color:var(--dim);letter-spacing:-.01em;white-space:nowrap;padding-right:14px}
+  .rows dd{text-align:right;font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums;font-weight:500;letter-spacing:-.02em}
+  .rows dd small{font-family:"Pretendard",sans-serif;font-size:10.5px;font-weight:500;color:var(--dim2);margin-left:4px;letter-spacing:0}
+  .legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;font-size:10.5px;color:var(--dim);letter-spacing:-.01em}
+  .legend span{display:flex;align-items:center;gap:5px}
+  .sw{width:9px;height:9px;border-radius:3px;display:block;box-shadow:inset 0 0 0 1px var(--line)}
+  .sw.gray{background:var(--sw-gray)}.sw.white{background:var(--sw-white)}.sw.red{background:var(--sw-red)}
+  .note{margin:7px 0 0;font-size:10.5px;line-height:1.5;color:var(--dim2);letter-spacing:-.01em}
+  .print{margin-top:12px;border-top:1px solid var(--line2);padding-top:10px}
+  .print h4{margin:0 0 6px;font-size:9.5px;letter-spacing:.16em;color:var(--dim2);font-weight:500}
+  .print ul{margin:0;padding:0;list-style:none;display:grid;gap:4px}
+  .print li{font-size:11px;color:var(--dim);letter-spacing:-.01em}
+  .print li b{font-family:"JetBrains Mono",monospace;font-weight:500;color:var(--txt);font-size:10.5px}
+  .dl{display:none}
+
+  /* ---------- wide ---------- */
+  @media (min-width:760px){
+    .app{max-width:1060px;padding-block:18px 22px;gap:14px}
+    .hd h1{font-size:19px}
+    .main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(300px,.75fr);gap:16px;align-items:stretch}
+    .stage{min-height:440px}
+    .rows dt,.rows dd{font-size:13px;padding:7px 0}
+    .seg-b{font-size:13px;padding:10px 4px}
+    .chip{font-size:12.5px;padding:9px 14px}
+    .tools{bottom:16px}
+  }
+  @media (max-height:640px){
+    .stage{min-height:240px}
+    .rows dt,.rows dd{padding:4px 0;font-size:11.5px}
+    .stage-hint{bottom:54px}
+  }
+</style>
+
+<div class="app">
+  <header class="hd">
+    <span class="ship" aria-hidden="true">🛸</span>
+    <div class="hd-t">
+      <h1>케론볼 <em>3D 뷰어</em></h1>
+      <p class="mono">KERONBALL · MY 6-KEY FIDGET</p>
+    </div>
+    <span class="badge mono" id="counter">01 / 05</span>
+  </header>
+
+  <div class="pickers">
+    <div class="chips" id="uses" role="tablist" aria-label="용도">
+      <button class="chip" role="tab" data-use="fidget_6key" aria-selected="true">58mm 6키 피젯</button>
+      <button class="chip" role="tab" data-use="fidget_6key_cut" aria-selected="false">속 단면 보기</button>
+            <button class="chip" role="tab" data-use="fidget_6key_75" aria-selected="false">75mm 6키 피젯</button>
+      <button class="chip" role="tab" data-use="keycap_75mm" aria-selected="false">75mm 키캡</button>
+      <button class="chip" role="tab" data-use="keycap_22mm" aria-selected="false">22mm 키캡</button>
+    </div>
+  </div>
+
+  <main class="main">
+    <section class="stage" id="stage" aria-label="3D 모델 뷰어">
+      <canvas id="cv"></canvas>
+      <div class="ring a" aria-hidden="true"></div>
+      <div class="ring b" aria-hidden="true"></div>
+      <div class="ring c" aria-hidden="true"></div>
+      <div class="stage-tag mono"><i></i><span id="tag">D-01 · MY FIDGET / 6-KEY</span></div>
+      <div class="stage-note mono" id="sockNote" hidden></div>
+      <div class="stage-hint mono" id="hint">끌어서 회전 · 두 손가락 확대 · 두 번 탭 리셋</div>
+      <div class="tools">
+        <button class="tool" id="tSocket" aria-pressed="false"><span>↓</span>하단 소켓</button>
+        <button class="tool" id="tReset">정면 리셋</button>
+        <button class="tool" id="tExplode" aria-pressed="false">부품 분해</button>
+      </div>
+      <div class="load" id="load" hidden><div class="spin"></div><span id="loadTxt">MODEL LOADING</span></div>
+    </section>
+
+    <section class="sheet" aria-label="치수">
+      <div class="sheet-h"><b class="mono">SPEC</b><em class="mono" id="sheetName">D-01 · MY FIDGET / 6-KEY</em></div>
+      <dl class="rows" id="rows"></dl>
+      <div class="legend">
+        <span><i class="sw gray"></i>본체</span>
+        <span><i class="sw white"></i>버튼·안테나</span>
+        <span><i class="sw red"></i>문양·구슬</span>
+      </div>
+      <p class="note">회색 본체, 흰 버튼·안테나, 빨간 문양을 따로 출력해 접착합니다. 6키 피젯은 속에 Cherry MX 스위치 6개가 들어가고, 키캡 사이즈는 아래 버튼 기둥으로 스위치 하나에 꽂습니다.</p>
+      <div class="print">
+        <h4 class="mono">PRINT GUIDE</h4>
+        <ul>
+          <li>레이어 <b>0.16 mm</b> · 노즐 <b>0.4 mm</b> · 벽 3겹</li>
+          <li>회색 본체 채움 <b>15 %</b> · 흰 버튼 <b>100 %</b></li>
+          <li>서포트 없음 (안테나만 트리 서포트) · 1.75 mm 필라멘트 핀 · 순간접착제</li>
+        </ul>
+      </div>
+      <!-- STL download is blocked inside the published page; kept hidden so viewer.js still finds it. -->
+      <button class="dl" id="dl" hidden>
+        <span class="dl-i" aria-hidden="true">↓</span>
+        <span class="dl-t"><b>원본 STL 저장</b><small class="mono" id="dlSub">full.stl</small></span>
+        <span class="dl-p mono" id="dlPct"></span>
+      </button>
+    </section>
+  </main>
+</div>
+<script src="viewer.js"></script>
+<script src="kbmeta_d.js"></script>
+
+</html>
